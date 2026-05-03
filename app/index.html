@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>AKL Mail</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #0d1829; --surface: #162035; --border: #1e3050;
+  --text: #e2e8f0; --muted: #64748b; --sub: #94a3b8;
+  --accent: #7c3aed; --accent2: #a78bfa;
+  --green: #4ade80; --red: #f87171;
+}
+body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; min-height: 100vh; display: flex; flex-direction: column; }
+
+/* 헤더 */
+.topbar { background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 20px; height: 52px; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+.logo { display: flex; align-items: center; gap: 8px; }
+.logo-badge { background: linear-gradient(135deg,#7c3aed,#6d28d9); color:#fff; font-size:10px; font-weight:800; padding:2px 7px; border-radius:4px; }
+.logo-name { font-size:16px; font-weight:800; }
+.mailbox-addr { font-size:12px; color:var(--accent2); margin-left:12px; }
+.topbar-right { display:flex; align-items:center; gap:10px; }
+.avatar { width:28px; height:28px; border-radius:50%; background:var(--accent); display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; }
+.btn-sm-out { font-size:11px; color:var(--muted); cursor:pointer; padding:3px 8px; border-radius:4px; border:1px solid var(--border); background:none; }
+
+/* 레이아웃 */
+.layout { display: flex; flex: 1; overflow: hidden; height: calc(100vh - 52px); }
+
+/* 사이드바 */
+.sidebar { width: 200px; background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; }
+.btn-compose { margin: 14px 12px; padding: 10px; border-radius: 8px; border: none; background: var(--accent); color: #fff; font-size: 13px; font-weight: 700; cursor: pointer; }
+.btn-compose:hover { background: #6d28d9; }
+.nav-item { padding: 10px 16px; font-size: 13px; color: var(--sub); cursor: pointer; display: flex; align-items: center; gap: 8px; border-left: 2px solid transparent; }
+.nav-item:hover { background: rgba(124,58,237,.06); color: var(--text); }
+.nav-item.active { color: var(--accent2); border-left-color: var(--accent); background: rgba(124,58,237,.08); }
+.nav-count { margin-left: auto; background: var(--accent); color: #fff; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 99px; }
+
+/* 메일 목록 */
+.mail-list { flex: 1; overflow-y: auto; border-right: 1px solid var(--border); min-width: 280px; max-width: 380px; }
+.mail-list-header { padding: 14px 16px 10px; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+.mail-item { padding: 14px 16px; border-bottom: 1px solid rgba(30,48,80,.4); cursor: pointer; transition: background .1s; }
+.mail-item:hover { background: rgba(124,58,237,.05); }
+.mail-item.active { background: rgba(124,58,237,.1); border-left: 2px solid var(--accent); }
+.mail-item.unread .mail-from { font-weight: 700; color: var(--text); }
+.mail-item.unread .mail-subject { font-weight: 600; }
+.mail-from { font-size: 13px; color: var(--sub); margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mail-subject { font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 3px; }
+.mail-date { font-size: 11px; color: var(--muted); }
+.unread-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); display: inline-block; margin-right: 6px; flex-shrink: 0; }
+.empty { text-align: center; padding: 60px 20px; color: var(--muted); font-size: 14px; }
+.loading { text-align: center; padding: 40px; color: var(--muted); }
+.spinner { display: inline-block; width: 18px; height: 18px; border: 2px solid rgba(124,58,237,.3); border-top-color: var(--accent); border-radius: 50%; animation: spin .6s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* 메일 뷰어 */
+.mail-view { flex: 1; overflow-y: auto; padding: 28px 32px; }
+.mail-view-empty { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--muted); font-size: 14px; }
+.mail-header { margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid var(--border); }
+.mail-title { font-size: 20px; font-weight: 800; margin-bottom: 16px; line-height: 1.4; }
+.mail-meta { display: grid; gap: 6px; }
+.mail-meta-row { display: flex; gap: 8px; font-size: 13px; }
+.mail-meta-label { color: var(--muted); width: 40px; flex-shrink: 0; }
+.mail-meta-value { color: var(--sub); }
+.mail-body { font-size: 14px; line-height: 1.8; color: var(--sub); white-space: pre-wrap; word-break: break-word; }
+.mail-body-html { font-size: 14px; line-height: 1.8; }
+.mail-body-html a { color: var(--accent2); }
+
+/* 작성 모달 */
+.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 200; display: flex; align-items: flex-end; justify-content: flex-end; padding: 0 24px 24px 0; }
+.modal-overlay.hidden { display: none; }
+.compose { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; width: 480px; max-height: 600px; display: flex; flex-direction: column; }
+.compose-header { padding: 14px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+.compose-title { font-size: 14px; font-weight: 700; }
+.compose-close { background: none; border: none; color: var(--muted); font-size: 18px; cursor: pointer; }
+.compose-body { padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.compose-field { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+.compose-label { font-size: 12px; color: var(--muted); width: 36px; flex-shrink: 0; }
+.compose-input { flex: 1; background: none; border: none; color: var(--text); font-size: 13px; outline: none; }
+.compose-text { flex: 1; background: none; border: none; color: var(--text); font-size: 13px; outline: none; resize: none; min-height: 200px; }
+.compose-actions { padding: 12px 16px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; }
+.btn-cancel { padding: 8px 16px; border-radius: 6px; border: 1px solid var(--border); background: none; color: var(--sub); font-size: 13px; cursor: pointer; }
+.btn-send { padding: 8px 18px; border-radius: 6px; border: none; background: var(--accent); color: #fff; font-size: 13px; font-weight: 700; cursor: pointer; }
+.btn-send:disabled { opacity: .5; cursor: not-allowed; }
+
+/* 토스트 */
+.toast { position: fixed; bottom: 20px; right: 20px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 16px; font-size: 13px; font-weight: 600; z-index: 999; transform: translateY(60px); opacity: 0; transition: all .25s; pointer-events: none; }
+.toast.show { transform: translateY(0); opacity: 1; }
+.toast.ok { border-left: 3px solid var(--green); color: var(--green); }
+.toast.err { border-left: 3px solid var(--red); color: var(--red); }
+
+/* 새로고침 버튼 */
+.btn-refresh { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 14px; padding: 2px 6px; border-radius: 4px; }
+.btn-refresh:hover { color: var(--text); }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo">
+    <span class="logo-badge">AKL</span>
+    <span class="logo-name">Mail</span>
+    <span class="mailbox-addr" id="mailbox-addr"></span>
+  </div>
+  <div class="topbar-right">
+    <div class="avatar" id="avatar">?</div>
+    <button class="btn-sm-out" onclick="logout()">로그아웃</button>
+  </div>
+</div>
+
+<div class="layout">
+  <!-- 사이드바 -->
+  <div class="sidebar">
+    <button class="btn-compose" onclick="openCompose()">✏ 메일 작성</button>
+    <div class="nav-item active" onclick="setFolder('inbox')">
+      📥 받은편지함
+      <span class="nav-count" id="unread-count" style="display:none">0</span>
+    </div>
+    <div class="nav-item" onclick="setFolder('sent')" style="opacity:.5;pointer-events:none">📤 보낸편지함</div>
+  </div>
+
+  <!-- 메일 목록 -->
+  <div class="mail-list">
+    <div class="mail-list-header">
+      받은편지함
+      <button class="btn-refresh" onclick="loadMails()" title="새로고침">↻</button>
+    </div>
+    <div id="list-area"><div class="loading"><div class="spinner"></div></div></div>
+  </div>
+
+  <!-- 메일 뷰어 -->
+  <div class="mail-view">
+    <div class="mail-view-empty" id="view-empty">메일을 선택하세요</div>
+    <div id="view-content" style="display:none"></div>
+  </div>
+</div>
+
+<!-- 작성 모달 -->
+<div class="modal-overlay hidden" id="compose-modal">
+  <div class="compose">
+    <div class="compose-header">
+      <span class="compose-title">새 메일</span>
+      <button class="compose-close" onclick="closeCompose()">×</button>
+    </div>
+    <div class="compose-body">
+      <div class="compose-field">
+        <span class="compose-label">받는이</span>
+        <input class="compose-input" id="c-to" type="email" placeholder="user@example.com">
+      </div>
+      <div class="compose-field">
+        <span class="compose-label">제목</span>
+        <input class="compose-input" id="c-subject" placeholder="제목을 입력하세요">
+      </div>
+      <textarea class="compose-text" id="c-body" placeholder="내용을 입력하세요..."></textarea>
+    </div>
+    <div class="compose-actions">
+      <button class="btn-cancel" onclick="closeCompose()">취소</button>
+      <button class="btn-send" id="send-btn" onclick="sendMail()">발송</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+var session = null, token = null;
+try { session = JSON.parse(localStorage.getItem('akl_session')||'{}'); token = session.token; } catch(e) {}
+if (!token) { location.href = '/login'; }
+document.getElementById('avatar').textContent = (session.name||'U').charAt(0).toUpperCase();
+
+var allMails = [], currentFolder = 'inbox', selectedId = null;
+
+function api(method, path, data, cb) {
+  var xhr = new XMLHttpRequest();
+  xhr.open(method, path);
+  xhr.setRequestHeader('Authorization', 'Bearer ' + token);
+  if (data) xhr.setRequestHeader('Content-Type', 'application/json');
+  xhr.onload = function() {
+    var d = {}; try { d = JSON.parse(xhr.responseText); } catch(e) {}
+    cb(xhr.status, d);
+  };
+  xhr.onerror = function() { cb(0, {}); };
+  xhr.send(data ? JSON.stringify(data) : null);
+}
+
+function loadMails() {
+  document.getElementById('list-area').innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+  api('GET', '/api/mail/list', null, function(st, d) {
+    if (st === 401) { location.href = '/login'; return; }
+    if (d.success) {
+      allMails = d.data || [];
+      if (d.mailbox) document.getElementById('mailbox-addr').textContent = d.mailbox;
+      renderList();
+    } else {
+      document.getElementById('list-area').innerHTML = '<div class="empty">메일 로드 실패</div>';
+    }
+  });
+}
+
+function renderList() {
+  var mails = allMails;
+  var unread = mails.filter(function(m) { return !m.read; }).length;
+  var uc = document.getElementById('unread-count');
+  if (unread > 0) { uc.style.display = ''; uc.textContent = unread; } else { uc.style.display = 'none'; }
+  if (mails.length === 0) {
+    document.getElementById('list-area').innerHTML = '<div class="empty">메일이 없습니다</div>';
+    return;
+  }
+  document.getElementById('list-area').innerHTML = mails.map(function(m) {
+    return '<div class="mail-item' + (!m.read ? ' unread' : '') + (selectedId === m.id ? ' active' : '') + '" onclick="viewMail(\'' + m.id + '\')">' +
+      '<div class="mail-from">' + (!m.read ? '<span class="unread-dot"></span>' : '') + esc(m.from) + '</div>' +
+      '<div class="mail-subject">' + esc(m.subject) + '</div>' +
+      '<div class="mail-date">' + fmtDate(m.date) + '</div>' +
+    '</div>';
+  }).join('');
+}
+
+function setFolder(f) {
+  currentFolder = f;
+  document.querySelectorAll('.nav-item').forEach(function(el) { el.classList.remove('active'); });
+  event.target.classList.add('active');
+  loadMails();
+}
+
+function viewMail(id) {
+  selectedId = id;
+  renderList();
+  document.getElementById('view-empty').style.display = 'none';
+  document.getElementById('view-content').style.display = 'none';
+  document.getElementById('view-content').innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+  document.getElementById('view-content').style.display = '';
+  api('GET', '/api/mail/view/' + encodeURIComponent(id), null, function(st, d) {
+    if (!d.success) {
+      document.getElementById('view-content').innerHTML = '<div style="color:var(--muted)">메일을 불러올 수 없습니다</div>';
+      return;
+    }
+    var m = d.data;
+    // 읽음 처리
+    var mail = allMails.find(function(x) { return x.id === id; });
+    if (mail) { mail.read = true; renderList(); }
+    var body = esc(m.body).replace(/\n/g, '<br>');
+    document.getElementById('view-content').innerHTML =
+      '<div class="mail-header">' +
+        '<div class="mail-title">' + esc(m.subject) + '</div>' +
+        '<div class="mail-meta">' +
+          metaRow('보낸이', m.from) +
+          metaRow('받는이', m.to) +
+          metaRow('날짜', m.date) +
+        '</div>' +
+      '</div>' +
+      '<div class="mail-body">' + body + '</div>';
+  });
+}
+
+function metaRow(label, val) {
+  if (!val) return '';
+  return '<div class="mail-meta-row"><span class="mail-meta-label">' + label + '</span><span class="mail-meta-value">' + esc(val) + '</span></div>';
+}
+
+function openCompose() { document.getElementById('compose-modal').classList.remove('hidden'); document.getElementById('c-to').focus(); }
+function closeCompose() { document.getElementById('compose-modal').classList.add('hidden'); }
+
+function sendMail() {
+  var to = document.getElementById('c-to').value.trim();
+  var subject = document.getElementById('c-subject').value.trim();
+  var text = document.getElementById('c-body').value;
+  if (!to || !subject) { toast('받는이와 제목을 입력하세요', 'err'); return; }
+  var btn = document.getElementById('send-btn');
+  btn.disabled = true; btn.textContent = '발송 중...';
+  api('POST', '/api/mail/send', { to, subject, text }, function(st, d) {
+    btn.disabled = false; btn.textContent = '발송';
+    if (d.success) {
+      toast('발송 완료', 'ok');
+      closeCompose();
+      document.getElementById('c-to').value = '';
+      document.getElementById('c-subject').value = '';
+      document.getElementById('c-body').value = '';
+    } else {
+      toast(d.error || '발송 실패', 'err');
+    }
+  });
+}
+
+function logout() { localStorage.removeItem('akl_session'); location.href = '/login'; }
+
+function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function fmtDate(s) {
+  if (!s) return '';
+  try { var d = new Date(s); if (!isNaN(d)) return d.toLocaleString('ko-KR', {month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}); } catch(e) {}
+  return s.slice(0,16);
+}
+
+var toastTimer;
+function toast(msg, type) {
+  var el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast show ' + (type||'ok');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function() { el.className = 'toast'; }, 3000);
+}
+
+// 5분마다 자동 새로고침
+loadMails();
+setInterval(loadMails, 5 * 60 * 1000);
+</script>
+</body>
+</html>

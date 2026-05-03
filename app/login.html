@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>AKL Mail — 로그인</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #0d1829; color: #e2e8f0; min-height: 100vh; font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.card { background: #162035; border: 1px solid #1e3050; border-radius: 12px; padding: 40px 36px; width: 100%; max-width: 400px; }
+.logo { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.logo-badge { background: linear-gradient(135deg,#7c3aed,#6d28d9); color:#fff; font-size:11px; font-weight:800; padding:3px 9px; border-radius:5px; letter-spacing:.06em; }
+.logo-name { font-size:24px; font-weight:800; color:#f1f5f9; }
+.sub { font-size:13px; color:#64748b; margin-bottom:28px; }
+label { display:block; margin-bottom:6px; font-size:13px; color:#94a3b8; }
+input { width:100%; padding:11px 14px; background:#0d1829; border:1px solid #1e3050; border-radius:8px; color:#e2e8f0; font-size:14px; outline:none; margin-bottom:14px; transition:border-color .15s; }
+input:focus { border-color:#7c3aed; }
+button[type=submit] { width:100%; padding:13px; border-radius:8px; border:none; background:#7c3aed; color:#fff; font-size:15px; font-weight:700; cursor:pointer; margin-top:4px; }
+button[type=submit]:disabled { opacity:.5; cursor:not-allowed; }
+.msg { padding:10px; border-radius:8px; font-size:12px; margin-bottom:14px; display:none; }
+.msg.error { background:rgba(239,68,68,.1); border:1px solid rgba(239,68,68,.3); color:#f87171; }
+.msg.show { display:block; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="logo">
+    <span class="logo-badge">AKL</span>
+    <span class="logo-name">Mail</span>
+  </div>
+  <div class="sub">akl.kr 웹메일</div>
+  <div class="msg error" id="err"></div>
+  <form id="lf">
+    <label>이메일</label><input type="email" id="em" placeholder="user@akl.kr" required autofocus>
+    <label>비밀번호</label><input type="password" id="pw" placeholder="••••••••" required>
+    <button type="submit" id="btn">로그인</button>
+  </form>
+</div>
+<script>
+try { var s=JSON.parse(localStorage.getItem('akl_session')||'{}'); if(s.token) location.href='/'; } catch(e){}
+document.getElementById('lf').addEventListener('submit',function(e){
+  e.preventDefault();
+  var btn=document.getElementById('btn'), err=document.getElementById('err');
+  err.className='msg error'; btn.disabled=true; btn.textContent='로그인 중...';
+  var xhr=new XMLHttpRequest(); xhr.open('POST','/api/auth/login');
+  xhr.setRequestHeader('Content-Type','application/json');
+  xhr.onload=function(){
+    var d={}; try{d=JSON.parse(xhr.responseText);}catch(ex){}
+    if(xhr.status===200&&d.success){localStorage.setItem('akl_session',JSON.stringify(d.data||d));location.href='/';}
+    else{err.textContent=d.error||'로그인 실패';err.className='msg error show';btn.disabled=false;btn.textContent='로그인';}
+  };
+  xhr.onerror=function(){err.textContent='네트워크 오류';err.className='msg error show';btn.disabled=false;btn.textContent='로그인';};
+  xhr.send(JSON.stringify({email:document.getElementById('em').value.trim(),password:document.getElementById('pw').value}));
+});
+</script>
+</body>
+</html>

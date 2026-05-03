@@ -1,0 +1,11 @@
+{
+  "name": "akl-mail",
+  "version": "1.0.0",
+  "description": "AKL Mail — akl.kr 웹메일 서비스",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "author": "Jindol Kim",
+  "license": "MIT"
+}
