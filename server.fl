@@ -1,0 +1,172 @@
+;; akl-mail: 웹메일 서버 (FreeLang v11)
+;; PORT 39029 | Maildir: /home/kimjin/mail/{username}/
+;; 인증: akl-api Bearer (localhost:39000)
+
+(define PORT 39029)
+(define MAIL_BASE "/home/kimjin/mail")
+(define AUTH_URL "http://localhost:39000/api/auth/userinfo")
+(define APP_DIR "/home/kimjin/services/akl-mail/app")
+
+;; ── 인증 ────────────────────────────────────────────────
+(defn get-user [req]
+  (let [auth (server_req_header req "Authorization")]
+    (if (or (nil? auth) (not (str_starts_with auth "Bearer ")))
+      nil
+      (let [token (str_slice auth 7)
+            resp  (http_json "GET" AUTH_URL nil {"Authorization" (str "Bearer " token)})]
+        (if (and resp (get resp "success"))
+          (get resp "data")
+          nil)))))
+
+;; ── mailbox 이름 ─────────────────────────────────────────
+(defn get-mailbox [user]
+  (let [email (or (get user "email") "")
+        role  (or (get user "role") "")
+        local (get (str_split email "@") 0)]
+    (if (or (= role "admin") (= local "admin"))
+      "admin"
+      local)))
+
+;; ── 헤더에서 특정 필드 추출 ─────────────────────────────
+(defn extract-header [raw field]
+  (let [key   (str_lower field)
+        lines (str_split (str_replace raw "\r\n" "\n") "\n")]
+    (reduce (fn [found line]
+      (if found
+        found
+        (if (str_starts_with (str_lower line) (str key ":"))
+          (str_trim (str_slice line (+ (length key) 1)))
+          nil)))
+      nil
+      lines)))
+
+;; ── 본문 추출 ────────────────────────────────────────────
+(defn parse-body [raw]
+  (if (str_contains raw "\n\n")
+    (let [idx (str_index raw "\n\n")]
+      (str_slice raw (+ idx 2)))
+    raw))
+
+;; ── 메일 목록 ────────────────────────────────────────────
+(defn list-one-folder [base folder]
+  (let [dir (str base "/" folder)]
+    (if (not (file_exists dir))
+      []
+      (let [files (dir_list dir)]
+        (map (fn [fname]
+          (let [fp  (str dir "/" fname)
+                raw (file_read fp)]
+            (if (nil? raw)
+              nil
+              {"id"      (base64url_encode fp)
+               "folder"  folder
+               "from"    (or (extract-header raw "From") "")
+               "subject" (or (extract-header raw "Subject") "(제목 없음)")
+               "date"    (or (extract-header raw "Date") "")
+               "read"    (= folder "cur")})))
+          files)))))
+
+(defn list-mails [username]
+  (let [base (str MAIL_BASE "/" username)
+        new-mails (list-one-folder base "new")
+        cur-mails (list-one-folder base "cur")
+        all-mails (concat new-mails cur-mails)]
+    (filter (fn [m] (not (nil? m))) all-mails)))
+
+;; ── 메일 상세 ────────────────────────────────────────────
+(defn get-mail [id]
+  (let [fp  (base64url_decode id)
+        raw (file_read fp)]
+    (if (nil? raw)
+      nil
+      (do
+        ;; new → cur 이동 (읽음 처리)
+        (if (str_contains fp "/new/")
+          (let [newpath (str_replace fp "/new/" "/cur/")]
+            (shell_ok (str "mv '" fp "' '" newpath "'")))
+          nil)
+        {"from"    (or (extract-header raw "From") "")
+         "to"      (or (extract-header raw "To") "")
+         "subject" (or (extract-header raw "Subject") "(제목 없음)")
+         "date"    (or (extract-header raw "Date") "")
+         "body"    (parse-body raw)}))))
+
+;; ── 메일 발송 (sendmail 경유) ────────────────────────────
+(defn send-mail [from to subject body]
+  (let [msg (str "From: " from "\r\nTo: " to "\r\nSubject: " subject "\r\n\r\n" body)
+        tmp (str "/tmp/akl_mail_" (now_ms) ".eml")]
+    (file_write tmp msg)
+    (let [ok (shell_ok (str "sendmail -t < " tmp))]
+      (file_delete tmp)
+      ok)))
+
+;; ── 라우트 ───────────────────────────────────────────────
+
+(server_get "/health" (fn []
+  (server_json {"service" "akl-mail" "status" "ok" "port" PORT})))
+
+(server_get "/" (fn []
+  (let [content (file_read (str APP_DIR "/index.html"))]
+    (if content
+      (server_html content)
+      (server_json {"error" "not found"} 404)))))
+
+(server_get "/index.html" (fn []
+  (let [content (file_read (str APP_DIR "/index.html"))]
+    (if content (server_html content) (server_json {"error" "not found"} 404)))))
+
+(server_get "/login" (fn []
+  (let [content (file_read (str APP_DIR "/login.html"))]
+    (if content (server_html content) (server_json {"error" "not found"} 404)))))
+
+(server_get "/login.html" (fn []
+  (let [content (file_read (str APP_DIR "/login.html"))]
+    (if content (server_html content) (server_json {"error" "not found"} 404)))))
+
+;; auth proxy → akl-api
+(server_post "/api/auth/login" (fn [req]
+  (let [body (get req :body)
+        resp (http_json "POST" "http://localhost:39000/api/auth/login" body)]
+    (server_json (or resp {"success" false "error" "auth error"})))))
+
+;; 메일 목록 (인증 필수)
+(server_get "/api/mail/list" (fn [req]
+  (let [user (get-user req)]
+    (if (nil? user)
+      (server_json {"success" false "error" "인증 필요"} 401)
+      (let [mbox  (get-mailbox user)
+            mails (list-mails mbox)]
+        (server_json {"success" true "data" mails "mailbox" (str mbox "@akl.kr")}))))))
+
+;; 메일 상세 (인증 필수)
+(server_get "/api/mail/view/:id" (fn [req]
+  (let [user (get-user req)]
+    (if (nil? user)
+      (server_json {"success" false "error" "인증 필요"} 401)
+      (let [id   (server_req_param req "id")
+            mail (get-mail id)]
+        (if (nil? mail)
+          (server_json {"success" false "error" "메일을 찾을 수 없습니다"} 404)
+          (server_json {"success" true "data" mail})))))))
+
+;; 메일 발송 (인증 필수)
+(server_post "/api/mail/send" (fn [req]
+  (let [user (get-user req)]
+    (if (nil? user)
+      (server_json {"success" false "error" "인증 필요"} 401)
+      (let [body    (get req :body)
+            to      (get body "to")
+            subject (get body "subject")
+            text    (or (get body "text") "")]
+        (if (or (nil? to) (nil? subject))
+          (server_json {"success" false "error" "수신자와 제목 필요"} 400)
+          (let [mbox (get-mailbox user)
+                from (str mbox "@akl.kr")
+                ok   (send-mail from to subject text)]
+            (if ok
+              (server_json {"success" true "message" "발송 완료"})
+              (server_json {"success" false "error" "발송 실패"} 500)))))))))
+
+(server_start PORT)
+(println (str "✓ akl-mail (FreeLang v11) listening on http://localhost:" PORT))
+(println (str "✓ Maildir: " MAIL_BASE "/{username}/"))
