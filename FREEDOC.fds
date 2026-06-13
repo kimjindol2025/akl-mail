@@ -1,0 +1,32 @@
+FREEDOC {
+  version: 2
+  entry: server.fl
+}
+
+IDENTITY {
+  what: akl-mail
+  full-name: "AKL 웹메일 서비스"
+  domain: email
+  lang: FreeLang v11
+  port: 39029
+  db: none (Maildir 파일시스템)
+  gogs: "gogs.dclub.kr/kim/akl-mail"
+  desc: "AKL 회원 Maildir 기반 웹메일. akl-api 인증 연동. 목록/상세/발송 3종 API."
+}
+
+POSITION {
+  status: done
+  current: "배포 완료 (PM2 akl-mail, 포트 39029)"
+}
+
+FIXED {
+  port: 39029
+  maildir: /home/kimjin/mail/{username}/
+  auth: http://localhost:39000/api/auth/userinfo
+  app-dir: /home/kimjin/services/akl-mail/app
+  start: "pm2 start bootstrap-wrapper.js --name akl-mail"
+}
+
+NEXT {
+  task: "sendmail 설치 확인 (발송 기능 활성화)"
+}

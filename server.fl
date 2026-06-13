@@ -125,7 +125,7 @@
 
 ;; auth proxy → akl-api
 (server_post "/api/auth/login" (fn [req]
-  (let [body (get req :body)
+  (let [body (get req "body")
         resp (http_json "POST" "http://localhost:39000/api/auth/login" body)]
     (server_json (or resp {"success" false "error" "auth error"})))))
 
@@ -154,7 +154,7 @@
   (let [user (get-user req)]
     (if (nil? user)
       (server_json {"success" false "error" "인증 필요"} 401)
-      (let [body    (get req :body)
+      (let [body    (get req "body")
             to      (get body "to")
             subject (get body "subject")
             text    (or (get body "text") "")]
